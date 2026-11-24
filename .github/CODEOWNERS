@@ -1,0 +1,4 @@
+# Replace with the actual repository maintainer/team handle before enabling CODEOWNERS.
+/apps/ @your-github-org/maintainers
+/services/ @your-github-org/maintainers
+/docs/ @your-github-org/maintainers

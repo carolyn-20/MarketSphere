@@ -1,0 +1,6 @@
+'use client';
+import { useState } from 'react';
+import { api } from '../../lib/api';
+export default function Login(){const [email,setEmail]=useState('customer@marketsphere.local');const [password,setPassword]=useState('MarketSphere123!');const [error,setError]=useState('');const [ok,setOk]=useState('');
+async function submit(e:React.FormEvent){e.preventDefault();setError('');try{const r=await api('/api/v1/auth/login',{method:'POST',body:JSON.stringify({email,password})});localStorage.setItem('ms_token',r.accessToken);localStorage.setItem('ms_user',JSON.stringify(r.user));setOk(`Signed in as ${r.user.role}.`)}catch(x:any){setError(x.message)}}
+return <main className="shell"><section className="panel" style={{maxWidth:520,margin:'50px auto'}}><div className="eyebrow">Welcome back</div><h1 style={{fontSize:32}}>Sign in</h1><form className="stack" onSubmit={submit}><label>Email<input className="field" value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Password<input className="field" type="password" value={password} onChange={e=>setPassword(e.target.value)}/></label><button className="btn">Sign in</button></form>{error&&<p className="notice error">{error}</p>}{ok&&<p className="notice">{ok} <a href="/">Continue to shop →</a></p>}<p className="muted small">Local demo accounts are listed in README.md.</p></section></main>}

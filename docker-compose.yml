@@ -1,0 +1,71 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: marketsphere
+      POSTGRES_PASSWORD: marketsphere
+      POSTGRES_DB: marketsphere
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U marketsphere -d marketsphere"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [market]
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redis_data:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [market]
+  engine:
+    build: ./services/engine
+    ports: ["8000:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks: [market]
+  api:
+    build: ./apps/api
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://marketsphere:marketsphere@postgres:5432/marketsphere?schema=public
+      REDIS_URL: redis://redis:6379
+      ENGINE_URL: http://engine:8000
+    ports: ["4000:4000"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      engine: {condition: service_healthy}
+    networks: [market]
+  worker:
+    build: ./apps/api
+    command: ["node", "dist/src/worker.js"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://marketsphere:marketsphere@postgres:5432/marketsphere?schema=public
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    networks: [market]
+  web:
+    build: ./apps/web
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:4000
+    ports: ["3000:3000"]
+    depends_on: [api]
+    networks: [market]
+volumes:
+  postgres_data:
+  redis_data:
+networks:
+  market:
+    driver: bridge

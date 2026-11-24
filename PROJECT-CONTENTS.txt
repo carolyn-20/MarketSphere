@@ -1,0 +1,5 @@
+MarketSphere project package
+Files generated: 53
+Source basis: Orion Project 04 Learner Project Scope & Assessment Handbook, Version 1.0.
+All 15 assessments are mapped in docs/assessment-map.md.
+Read README.md and docs/known-limitations.md before running/submitting.
