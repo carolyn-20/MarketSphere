@@ -5,23 +5,11 @@ databases:
     plan: free
 
 services:
-  - type: redis
-    name: marketsphere-redis
-    plan: free
-    ipAllowList: []
-
-  - type: web
-    name: marketsphere-engine
-    runtime: docker
-    plan: free
-    rootDir: services/engine
-    dockerfilePath: ./Dockerfile
-    healthCheckPath: /health
-
   - type: web
     name: marketsphere-api
     runtime: docker
     plan: free
+    region: singapore
     rootDir: apps/api
     dockerfilePath: ./Dockerfile
     healthCheckPath: /health
@@ -29,11 +17,6 @@ services:
       - key: DATABASE_URL
         fromDatabase:
           name: marketsphere-db
-          property: connectionString
-      - key: REDIS_URL
-        fromService:
-          name: marketsphere-redis
-          type: redis
           property: connectionString
       - key: JWT_ACCESS_SECRET
         generateValue: true
@@ -53,6 +36,7 @@ services:
     name: marketsphere-web
     runtime: docker
     plan: free
+    region: singapore
     rootDir: apps/web
     dockerfilePath: ./Dockerfile
     envVars:
@@ -61,21 +45,3 @@ services:
           name: marketsphere-api
           type: web
           envVarKey: RENDER_EXTERNAL_URL
-
-  - type: worker
-    name: marketsphere-worker
-    runtime: docker
-    plan: starter
-    rootDir: apps/api
-    dockerfilePath: ./Dockerfile
-    startCommand: node dist/src/worker.js
-    envVars:
-      - key: DATABASE_URL
-        fromDatabase:
-          name: marketsphere-db
-          property: connectionString
-      - key: REDIS_URL
-        fromService:
-          name: marketsphere-redis
-          type: redis
-          property: connectionString

@@ -6,7 +6,7 @@ import rateLimit from 'express-rate-limit';
 import crypto from 'crypto';
 import { z } from 'zod';
 import { db } from './db';
-import { auth, allow, AuthRequest, verifyPassword, signToken } from './security';
+import { auth, allow, AuthRequest, verifyPassword, signToken, hashPassword } from './security';
 
 const app = express();
 app.use(helmet());
@@ -27,8 +27,21 @@ app.get('/ready', async (_req, res) => {
   catch { fail(res, 503, 'NOT_READY', 'Database is unavailable'); }
 });
 
+app.post('/api/v1/auth/signup', async (req, res) => {
+  const parsed = z.object({ name: z.string().trim().min(2).max(80), email: z.string().email().transform(v => v.toLowerCase().trim()), password: z.string().min(8).max(128) }).safeParse(req.body);
+  if (!parsed.success) return fail(res, 400, 'VALIDATION_ERROR', 'Name, valid email, and password (at least 8 characters) are required');
+  const exists = await db.user.findUnique({ where: { email: parsed.data.email } });
+  if (exists) return fail(res, 409, 'EMAIL_EXISTS', 'An account with this email already exists');
+  const passwordHash = await hashPassword(parsed.data.password);
+  try {
+    const user = await db.user.create({ data: { name: parsed.data.name, email: parsed.data.email, passwordHash }, select: { id: true, name: true, email: true, role: true } });
+    const accessToken = signToken({ id: user.id, role: user.role });
+    res.status(201).json({ accessToken, user });
+  } catch { return fail(res, 409, 'EMAIL_EXISTS', 'An account with this email already exists'); }
+});
+
 app.post('/api/v1/auth/login', async (req, res) => {
-  const parsed = z.object({ email: z.string().email(), password: z.string().min(8) }).safeParse(req.body);
+  const parsed = z.object({ email: z.string().email().transform(v => v.toLowerCase().trim()), password: z.string().min(8) }).safeParse(req.body);
   if (!parsed.success) return fail(res, 400, 'VALIDATION_ERROR', 'Valid email and password are required');
   const user = await db.user.findUnique({ where: { email: parsed.data.email }, include: { seller: true } });
   if (!user || !user.active || !(await verifyPassword(parsed.data.password, user.passwordHash))) return fail(res, 401, 'LOGIN_FAILED', 'Email or password is incorrect');
@@ -51,7 +64,7 @@ app.get('/api/v1/admin/sellers', auth, allow('ADMIN'), async (_req, res) => {
 app.patch('/api/v1/admin/sellers/:id/status', auth, allow('ADMIN'), async (req: AuthRequest, res) => {
   const parsed = z.object({ status: z.enum(['APPROVED', 'REJECTED', 'SUSPENDED']) }).safeParse(req.body);
   if (!parsed.success) return fail(res, 400, 'VALIDATION_ERROR', 'Invalid seller status');
-  const seller = await db.seller.update({ where: { id: req.params.id }, data: { status: parsed.data.status } }).catch(() => null);
+  const seller = await db.seller.update({ where: { id: req.params.id }, data: { status: parsed.data.status, ...(parsed.data.status === 'APPROVED' ? { user: { update: { role: 'SELLER' } } } : {}) } }).catch(() => null);
   if (!seller) return fail(res, 404, 'SELLER_NOT_FOUND', 'Seller not found');
   await db.auditEvent.create({ data: { actorId: req.user!.id, action: 'SELLER_STATUS_CHANGED', entityType: 'Seller', entityId: seller.id, metadata: { status: seller.status } } });
   res.json({ data: seller });
@@ -201,6 +214,16 @@ app.patch('/api/v1/seller/products/:id', auth, allow('SELLER', 'ADMIN'), async (
   const parsed = z.object({ name: z.string().min(2).optional(), description: z.string().min(5).optional(), priceCents: z.number().int().positive().optional(), active: z.boolean().optional() }).safeParse(req.body);
   if (!parsed.success) return fail(res, 400, 'VALIDATION_ERROR', 'Invalid product update');
   res.json({ data: await db.product.update({ where: { id: product.id }, data: parsed.data }) });
+});
+app.delete('/api/v1/seller/products/:id', auth, allow('SELLER', 'ADMIN'), async (req: AuthRequest, res) => {
+  const product = await db.product.findUnique({ where: { id: req.params.id } });
+  if (!product) return fail(res, 404, 'PRODUCT_NOT_FOUND', 'Product not found');
+  if (req.user!.role === 'SELLER') {
+    const seller = await db.seller.findUnique({ where: { userId: req.user!.id } });
+    if (!seller || product.sellerId !== seller.id) return fail(res, 403, 'SELLER_OWNERSHIP', 'You cannot manage another seller product');
+  }
+  await db.product.update({ where: { id: product.id }, data: { active: false } });
+  res.json({ data: { deleted: true } });
 });
 app.get('/api/v1/seller/products', auth, allow('SELLER'), async (req: AuthRequest, res) => {
   const seller = await db.seller.findUnique({ where: { userId: req.user!.id } });
