@@ -1,23 +1,15 @@
-databases:
-  - name: marketsphere-db
-    databaseName: marketsphere
-    user: marketsphere
-    plan: free
-
 services:
   - type: web
-    name: marketsphere-api
+    name: marketsphere-web
     runtime: docker
     plan: free
     region: singapore
-    rootDir: apps/api
+    rootDir: .
     dockerfilePath: ./Dockerfile
-    healthCheckPath: /health
+    autoDeploy: true
     envVars:
       - key: DATABASE_URL
-        fromDatabase:
-          name: marketsphere-db
-          property: connectionString
+        value: SET_IN_RENDER_DASHBOARD_TO_NEON_DATABASE_URL
       - key: JWT_ACCESS_SECRET
         generateValue: true
       - key: JWT_REFRESH_SECRET
@@ -27,21 +19,6 @@ services:
       - key: SHIPPING_WEBHOOK_SECRET
         generateValue: true
       - key: WEB_ORIGIN
-        fromService:
-          name: marketsphere-web
-          type: web
-          envVarKey: RENDER_EXTERNAL_URL
-
-  - type: web
-    name: marketsphere-web
-    runtime: docker
-    plan: free
-    region: singapore
-    rootDir: apps/web
-    dockerfilePath: ./Dockerfile
-    envVars:
-      - key: NEXT_PUBLIC_API_URL
-        fromService:
-          name: marketsphere-api
-          type: web
-          envVarKey: RENDER_EXTERNAL_URL
+        value: https://marketsphere-web.onrender.com
+      - key: API_INTERNAL_URL
+        value: http://127.0.0.1:4000
