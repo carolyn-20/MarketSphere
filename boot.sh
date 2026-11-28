@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+cd /app/apps/api
+npx prisma db push
+node dist/prisma/seed.js
+node dist/src/server.js &
+API_PID=$!
+cd /app/apps/web
+PORT=10000 HOSTNAME=0.0.0.0 API_INTERNAL_URL=http://127.0.0.1:4000 node server.js &
+WEB_PID=$!
+wait -n $API_PID $WEB_PID
