@@ -12,5 +12,5 @@ WORKDIR /app
 ENV NODE_ENV=production\nENV HOSTNAME=0.0.0.0\nENV PORT=10000
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
-EXPOSE 3000
+EXPOSE 10000
 CMD ["node","server.js"]
