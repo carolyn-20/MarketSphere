@@ -9,7 +9,7 @@ COPY apps/web/ ./
 RUN npm run build
 FROM node:20-alpine AS runner
 WORKDIR /app
-ENV NODE_ENV=production
+ENV NODE_ENV=production\nENV HOSTNAME=0.0.0.0\nENV PORT=10000
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
 EXPOSE 3000
