@@ -6,7 +6,7 @@ import rateLimit from 'express-rate-limit';
 import crypto from 'crypto';
 import { z } from 'zod';
 import { db } from './db';
-import { auth, allow, AuthRequest, verifyPassword, signToken } from './security';
+import { auth, allow, AuthRequest, verifyPassword, signToken, hashPassword } from './security';
 
 const app = express();
 app.use(helmet());
@@ -25,6 +25,19 @@ app.get('/health', (_req, res) => res.json({ status: 'ok', service: 'marketspher
 app.get('/ready', async (_req, res) => {
   try { await db.$queryRaw`SELECT 1`; res.json({ status: 'ready' }); }
   catch { fail(res, 503, 'NOT_READY', 'Database is unavailable'); }
+});
+
+app.post('/api/v1/auth/signup', async (req, res) => {
+  const parsed = z.object({ name: z.string().trim().min(2).max(80), email: z.string().email().transform(v => v.toLowerCase().trim()), password: z.string().min(8).max(128) }).safeParse(req.body);
+  if (!parsed.success) return fail(res, 400, 'VALIDATION_ERROR', 'Name, valid email, and password (at least 8 characters) are required');
+  const exists = await db.user.findUnique({ where: { email: parsed.data.email } });
+  if (exists) return fail(res, 409, 'EMAIL_EXISTS', 'An account with this email already exists');
+  const passwordHash = await hashPassword(parsed.data.password);
+  try {
+    const user = await db.user.create({ data: { name: parsed.data.name, email: parsed.data.email, passwordHash }, select: { id: true, name: true, email: true, role: true } });
+    const accessToken = signToken({ id: user.id, role: user.role });
+    res.status(201).json({ accessToken, user });
+  } catch { return fail(res, 409, 'EMAIL_EXISTS', 'An account with this email already exists'); }
 });
 
 app.post('/api/v1/auth/login', async (req, res) => {
