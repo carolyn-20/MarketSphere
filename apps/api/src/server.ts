@@ -64,7 +64,7 @@ app.get('/api/v1/admin/sellers', auth, allow('ADMIN'), async (_req, res) => {
 app.patch('/api/v1/admin/sellers/:id/status', auth, allow('ADMIN'), async (req: AuthRequest, res) => {
   const parsed = z.object({ status: z.enum(['APPROVED', 'REJECTED', 'SUSPENDED']) }).safeParse(req.body);
   if (!parsed.success) return fail(res, 400, 'VALIDATION_ERROR', 'Invalid seller status');
-  const seller = await db.seller.update({ where: { id: req.params.id }, data: { status: parsed.data.status } }).catch(() => null);
+  const seller = await db.seller.update({ where: { id: req.params.id }, data: { status: parsed.data.status, ...(parsed.data.status === 'APPROVED' ? { user: { update: { role: 'SELLER' } } } : {}) } }).catch(() => null);
   if (!seller) return fail(res, 404, 'SELLER_NOT_FOUND', 'Seller not found');
   await db.auditEvent.create({ data: { actorId: req.user!.id, action: 'SELLER_STATUS_CHANGED', entityType: 'Seller', entityId: seller.id, metadata: { status: seller.status } } });
   res.json({ data: seller });
@@ -214,6 +214,16 @@ app.patch('/api/v1/seller/products/:id', auth, allow('SELLER', 'ADMIN'), async (
   const parsed = z.object({ name: z.string().min(2).optional(), description: z.string().min(5).optional(), priceCents: z.number().int().positive().optional(), active: z.boolean().optional() }).safeParse(req.body);
   if (!parsed.success) return fail(res, 400, 'VALIDATION_ERROR', 'Invalid product update');
   res.json({ data: await db.product.update({ where: { id: product.id }, data: parsed.data }) });
+});
+app.delete('/api/v1/seller/products/:id', auth, allow('SELLER', 'ADMIN'), async (req: AuthRequest, res) => {
+  const product = await db.product.findUnique({ where: { id: req.params.id } });
+  if (!product) return fail(res, 404, 'PRODUCT_NOT_FOUND', 'Product not found');
+  if (req.user!.role === 'SELLER') {
+    const seller = await db.seller.findUnique({ where: { userId: req.user!.id } });
+    if (!seller || product.sellerId !== seller.id) return fail(res, 403, 'SELLER_OWNERSHIP', 'You cannot manage another seller product');
+  }
+  await db.product.update({ where: { id: product.id }, data: { active: false } });
+  res.json({ data: { deleted: true } });
 });
 app.get('/api/v1/seller/products', auth, allow('SELLER'), async (req: AuthRequest, res) => {
   const seller = await db.seller.findUnique({ where: { userId: req.user!.id } });
