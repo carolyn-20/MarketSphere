@@ -41,7 +41,7 @@ app.post('/api/v1/auth/signup', async (req, res) => {
 });
 
 app.post('/api/v1/auth/login', async (req, res) => {
-  const parsed = z.object({ email: z.string().email(), password: z.string().min(8) }).safeParse(req.body);
+  const parsed = z.object({ email: z.string().email().transform(v => v.toLowerCase().trim()), password: z.string().min(8) }).safeParse(req.body);
   if (!parsed.success) return fail(res, 400, 'VALIDATION_ERROR', 'Valid email and password are required');
   const user = await db.user.findUnique({ where: { email: parsed.data.email }, include: { seller: true } });
   if (!user || !user.active || !(await verifyPassword(parsed.data.password, user.passwordHash))) return fail(res, 401, 'LOGIN_FAILED', 'Email or password is incorrect');
