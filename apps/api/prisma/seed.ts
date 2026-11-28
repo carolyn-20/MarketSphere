@@ -1,30 +1,35 @@
 import { PrismaClient, Role, SellerStatus } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 const db = new PrismaClient();
 
 async function main() {
-  const passwordHash = await bcrypt.hash('MarketSphere123!', 10);
-  const accounts = [
-    { email: 'admin@marketsphere.local', name: 'Marketplace Admin', role: Role.ADMIN },
-    { email: 'seller@marketsphere.local', name: 'Demo Seller', role: Role.SELLER },
-    { email: 'warehouse@marketsphere.local', name: 'Warehouse Operator', role: Role.WAREHOUSE },
-    { email: 'support@marketsphere.local', name: 'Support Agent', role: Role.SUPPORT },
-    { email: 'customer@marketsphere.local', name: 'Demo Customer', role: Role.CUSTOMER }
-  ];
-  const users: Record<string, any> = {};
-  for (const a of accounts) {
-    users[a.role] = await db.user.upsert({
-      where: { email: a.email }, update: {},
-      create: { ...a, passwordHash }
-    });
-  }
-  const seller = await db.seller.upsert({
-    where: { userId: users.SELLER.id }, update: { status: SellerStatus.APPROVED },
-    create: { userId: users.SELLER.id, storeName: 'Northstar Goods', status: SellerStatus.APPROVED }
-  });
   const warehouse = await db.warehouse.upsert({
     where: { id: 'demo-warehouse' }, update: {},
-    create: { id: 'demo-warehouse', name: 'Central Demo Warehouse', location: 'Local demo' }
+    create: { id: 'demo-warehouse', name: 'Central Warehouse', location: 'Singapore' }
+  });
+
+  // Create the initial admin only when deployment secrets are explicitly configured.
+  const adminEmail = process.env.MARKETPLACE_ADMIN_EMAIL?.trim().toLowerCase();
+  const adminPassword = process.env.MARKETPLACE_ADMIN_PASSWORD;
+  if (adminEmail && adminPassword && adminPassword.length >= 12) {
+    const passwordHash = await bcrypt.hash(adminPassword, 12);
+    await db.user.upsert({
+      where: { email: adminEmail }, update: {},
+      create: { email: adminEmail, name: 'Marketplace Admin', role: Role.ADMIN, passwordHash }
+    });
+  }
+
+  // Private catalog seed account has a random, never-displayed password.
+  const catalogEmail = 'catalog@marketsphere.local';
+  const catalogHash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 12);
+  const catalogUser = await db.user.upsert({
+    where: { email: catalogEmail }, update: {},
+    create: { email: catalogEmail, name: 'Catalog Store', role: Role.SELLER, passwordHash: catalogHash }
+  });
+  const seller = await db.seller.upsert({
+    where: { userId: catalogUser.id }, update: { status: SellerStatus.APPROVED },
+    create: { userId: catalogUser.id, storeName: 'Northstar Goods', status: SellerStatus.APPROVED }
   });
   const products = [
     { name: 'Studio Headphones', slug: 'studio-headphones', category: 'Electronics', priceCents: 7999, description: 'Comfortable over-ear headphones for everyday listening.', code: 'NS-HEAD-01', stock: 12 },
@@ -46,7 +51,6 @@ async function main() {
       update: {}, create: { skuId: sku.id, warehouseId: warehouse.id, onHand: p.stock }
     });
   }
-  await db.cart.upsert({ where: { userId: users.CUSTOMER.id }, update: {}, create: { userId: users.CUSTOMER.id } });
   await db.promotion.upsert({
     where: { code: 'WELCOME10' }, update: {},
     create: { code: 'WELCOME10', percentOff: 10, active: true, maxUses: 100 }
