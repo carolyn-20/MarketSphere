@@ -288,6 +288,6 @@ app.use((err: any, req: any, res: any, _next: any) => {
   console.error(JSON.stringify({ level: 'error', requestId, message: err?.message || 'unknown error' }));
   res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Unexpected server error', requestId } });
 });
-const port = Number(process.env.API_PORT || 4000);
+const port = Number(process.env.PORT || process.env.API_PORT || 4000);
 if (require.main === module) app.listen(port, () => console.log(`MarketSphere API listening on ${port}`));
 export default app;

@@ -1,0 +1,81 @@
+databases:
+  - name: marketsphere-db
+    databaseName: marketsphere
+    user: marketsphere
+    plan: free
+
+services:
+  - type: redis
+    name: marketsphere-redis
+    plan: free
+    ipAllowList: []
+
+  - type: web
+    name: marketsphere-engine
+    runtime: docker
+    plan: free
+    rootDir: services/engine
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+
+  - type: web
+    name: marketsphere-api
+    runtime: docker
+    plan: free
+    rootDir: apps/api
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: marketsphere-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          name: marketsphere-redis
+          type: redis
+          property: connectionString
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: PAYMENT_WEBHOOK_SECRET
+        generateValue: true
+      - key: SHIPPING_WEBHOOK_SECRET
+        generateValue: true
+      - key: WEB_ORIGIN
+        fromService:
+          name: marketsphere-web
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+
+  - type: web
+    name: marketsphere-web
+    runtime: docker
+    plan: free
+    rootDir: apps/web
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: NEXT_PUBLIC_API_URL
+        fromService:
+          name: marketsphere-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+
+  - type: worker
+    name: marketsphere-worker
+    runtime: docker
+    plan: starter
+    rootDir: apps/api
+    dockerfilePath: ./Dockerfile
+    startCommand: node dist/src/worker.js
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: marketsphere-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          name: marketsphere-redis
+          type: redis
+          property: connectionString
